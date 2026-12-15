@@ -382,6 +382,7 @@ int main(int argc, char* argv[])
 			"  type      : Identify player model type. The return code is unique per mod.\n"
 			"  view      : View the model in 3D.\n"
 			"  image     : Saves a PNG image of the model. Takes <width>x<height> and <output.png> as parameters.\n"
+			"              An output ending in .pam is saved uncompressed instead, which is faster.\n"
 			"              Add -mask to also save <model>_mask.png next to it for a colorable model: where the top (red)\n"
 			"              and bottom (green) colors apply.\n"
 			"  layout    : Show data layout for the MDL file.\n"

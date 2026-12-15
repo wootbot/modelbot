@@ -460,6 +460,20 @@ static void save_render(string outPath, int width, int height, bool mask, uint8_
 		}
 	}
 
+	string ext = outPath.size() >= 4 ? toLowerCase(outPath.substr(outPath.size() - 4)) : "";
+	if (ext == ".pam") {
+		// uncompressed, for renders that are only read by another program (PNG encoding is slow)
+		FILE* file = fopen(outPath.c_str(), "wb");
+		if (!file) {
+			printf("Failed to write %s\n", outPath.c_str());
+			return;
+		}
+		fprintf(file, "P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", width, height);
+		fwrite(&pixels[0], 1, pixels.size(), file);
+		fclose(file);
+		return;
+	}
+
 	lodepng_encode32_file(outPath.c_str(), &pixels[0], width, height);
 }
 

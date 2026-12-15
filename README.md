@@ -34,6 +34,7 @@ I did the bare minimum testing to make sure the models don't crash the client, b
   type   : Identify player model type. The return code is unique per mod.
   view   : View the model in 3D.
   image  : Saves a PNG image of the model. Takes <width>x<height> and <output.png> as parameters.
+           An output ending in .pam is saved uncompressed instead, which is faster.
   layout : Show data layout for the MDL file.
   optimize : deduplicate data.
 ```
