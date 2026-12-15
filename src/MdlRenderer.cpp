@@ -565,6 +565,116 @@ bool MdlRenderer::useRemapMasks() {
 	return anyRemap;
 }
 
+// xash3d-fwgs's Image_PaletteHueReplace: sets the hue of palette entries start-end, keeping their
+// saturation and value
+static void paletteHueReplace(COLOR3* pal, int newHue, int start, int end) {
+	float hue = newHue * (360.0f / 255);
+
+	for (int i = std::max(0, start); i <= end && i < 256; i++) {
+		float r = pal[i].r, g = pal[i].g, b = pal[i].b;
+		float maxcol = std::max(std::max(r, g), b) / 255.0f;
+		float mincol = std::min(std::min(r, g), b) / 255.0f;
+
+		if (maxcol == 0)
+			continue;
+
+		float val = maxcol;
+		float sat = (maxcol - mincol) / maxcol;
+		mincol = val * (1.0f - sat);
+
+		if (hue <= 120.0f) {
+			b = mincol;
+			if (hue < 60) {
+				r = val;
+				g = mincol + hue * (val - mincol) / (120 - hue);
+			}
+			else {
+				g = val;
+				r = mincol + (120 - hue) * (val - mincol) / hue;
+			}
+		}
+		else if (hue <= 240) {
+			r = mincol;
+			if (hue < 180) {
+				g = val;
+				b = mincol + (hue - 120) * (val - mincol) / (240 - hue);
+			}
+			else {
+				b = val;
+				g = mincol + (240 - hue) * (val - mincol) / (hue - 120);
+			}
+		}
+		else {
+			g = mincol;
+			if (hue < 300) {
+				b = val;
+				r = mincol + (hue - 240) * (val - mincol) / (360 - hue);
+			}
+			else {
+				r = val;
+				b = mincol + (360 - hue) * (val - mincol) / (hue - 240);
+			}
+		}
+
+		pal[i] = COLOR3(r * 255, g * 255, b * 255);
+	}
+}
+
+bool MdlRenderer::setRemapColors(int topColor, int bottomColor) {
+	bool anyRemap = false;
+
+	for (int i = 0; i < numTextures; i++) {
+		Texture* glTex = glTextures[i];
+		if (!glTex || !glTex->data) {
+			continue;
+		}
+
+		texdata.seek(texheader->textureindex + i * sizeof(mstudiotexture_t));
+		mstudiotexture_t* tex = (mstudiotexture_t*)texdata.get();
+
+		int topMin = 0, topMax = -1, bottomMax = -1;
+		if (!getRemapRanges(tex->name, topMin, topMax, bottomMax)) {
+			continue;
+		}
+		anyRemap = true;
+
+		texdata.seek(tex->index);
+		uint8_t* srcData = (uint8_t*)texdata.get();
+		int imageDataSz = tex->width * tex->height;
+
+		COLOR3 palette[256];
+		memcpy(palette, srcData + imageDataSz, sizeof(palette));
+
+		if (topColor >= 0)
+			paletteHueReplace(palette, topColor, topMin, topMax);
+		if (bottomColor >= 0)
+			paletteHueReplace(palette, bottomColor, topMax + 1, bottomMax);
+
+		// same layout as loadTextureData made
+		if (glTex->format == GL_RGBA) {
+			COLOR4* imageData = (COLOR4*)glTex->data;
+			bool masked = tex->flags & STUDIO_NF_MASKED;
+			for (int k = 0; k < imageDataSz; k++) {
+				if (masked && srcData[k] == 255)
+					imageData[k] = COLOR4(0, 0, 0, 0);
+				else
+					imageData[k] = COLOR4(palette[srcData[k]], 255);
+			}
+		}
+		else {
+			COLOR3* imageData = (COLOR3*)glTex->data;
+			for (int k = 0; k < imageDataSz; k++) {
+				imageData[k] = palette[srcData[k]];
+			}
+		}
+
+		glTex->upload(glTex->format);
+	}
+
+	glCheckError("MDL texture recolor");
+	return anyRemap;
+}
+
 bool MdlRenderer::loadSequenceData() {
 	if (!hasExternalSequences()) {
 		return true;

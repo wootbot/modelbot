@@ -24,6 +24,11 @@ int width = 500;
 int height = 800;
 bool g_paused = false;
 
+// player colors (0-255, -1 = the model's own colors), applied in the main loop
+int g_topcolor = -1;
+int g_bottomcolor = -1;
+volatile bool colorsChanged = false;
+
 uint64 lastFrameTime;
 std::deque<float> framerates;
 volatile bool program_ready = false;
@@ -43,10 +48,18 @@ void em_loop() {
 		newModelReady = false;
 
 		if (renderer->load_model(newModelPath)) {
+			colorsChanged = true;
 			EM_ASM( hlms_model_load_complete(true); );
 		}
 		else {
 			EM_ASM( hlms_model_load_complete(false); );
+		}
+	}
+
+	if (colorsChanged) {
+		colorsChanged = false;
+		if (renderer->mdlRenderer) {
+			renderer->mdlRenderer->setRemapColors(g_topcolor, g_bottomcolor);
 		}
 	}
 
@@ -132,6 +145,13 @@ extern "C" {
 
 	EMSCRIPTEN_KEEPALIVE void set_wireframe(int wireframe) {
 		renderer->renderOpts.wireframe = wireframe != 0;
+	}
+
+	// topcolor/bottomcolor 0-255, or -1 for the model's own colors
+	EMSCRIPTEN_KEEPALIVE void set_colors(int topcolor, int bottomcolor) {
+		g_topcolor = topcolor;
+		g_bottomcolor = bottomcolor;
+		colorsChanged = true;
 	}
 
 	EMSCRIPTEN_KEEPALIVE void reset_zoom() {

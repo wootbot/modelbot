@@ -96,6 +96,10 @@ public:
 	// Returns false if no texture is colorable.
 	bool useRemapMasks();
 
+	// recolors the colorable textures like the game does for a player's topcolor and bottomcolor
+	// (0-255, or -1 for the texture's own colors). Returns false if no texture is colorable.
+	bool setRemapColors(int topColor, int bottomColor);
+
 	// get a AABB containing all possible vertices in the given animation with given angles
 	void getModelBoundingBox(vec3 angles, int sequence, vec3& mins, vec3& maxs);
 
