@@ -1,5 +1,6 @@
 #include "MdlRenderer.h"
 #include "util.h"
+#include <algorithm>
 
 #ifndef __EMSCRIPTEN__
 #include <GL/glew.h>
@@ -1716,11 +1717,34 @@ void MdlRenderer::getModelBoundingBox(vec3 angles, int sequence, vec3& mins, vec
 			return;
 		}
 
+		// Some models hide body parts by animating them extremely far away from the rest of the model.
+		// Vertices are grouped by bone and processed from nearest to farthest from the origin. A group
+		// is ignored if the gap between it and the geometry kept so far is huge relative to both its own
+		// size and the size of the kept geometry. Giant models are still fully included because their
+		// parts are connected (small gaps), no matter how far they extend from the origin.
+		const float MAX_GAP_RATIO = 10.0f;
+		const float MIN_SIZE = 1.0f;
+
+		struct BoneGroup {
+			float dist; // distance of the group's center from the origin
+			float radius;
+			int bone;
+		};
+
+		static vec3 boneMins[MAXSTUDIOBONES];
+		static vec3 boneMaxs[MAXSTUDIOBONES];
+		vec3 allMins = vec3(FLT_MAX, FLT_MAX, FLT_MAX);
+		vec3 allMaxs = vec3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
+
 		for (int f = 0; f < seq->numframes; f++) {
 			SetUpBones(vec3(), sequence, f);
 			transformVerts(255, false);
 
-			int meshCount = 0;
+			for (int i = 0; i < MAXSTUDIOBONES; i++) {
+				boneMins[i] = vec3(FLT_MAX, FLT_MAX, FLT_MAX);
+				boneMaxs[i] = vec3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
+			}
+
 			for (int b = 0; b < header->numbodyparts; b++) {
 				// Try loading required model info
 				data.seek(header->bodypartindex + b * sizeof(mstudiobodyparts_t));
@@ -1731,15 +1755,50 @@ void MdlRenderer::getModelBoundingBox(vec3 angles, int sequence, vec3& mins, vec
 					mstudiomodel_t* mod = (mstudiomodel_t*)data.get();
 
 					for (int k = 0; k < mod->nummesh; k++) {
-						meshCount++;
 						MdlMeshRender& render = meshBuffers[b][i][k];
 
 						for (int v = 0; v < render.numVerts; v++) {
-							expandBoundingBox(render.transformVerts[v], mins, maxs);
+							int bone = clamp((int)render.verts[v].bone, 0, MAXSTUDIOBONES - 1);
+							expandBoundingBox(render.transformVerts[v], boneMins[bone], boneMaxs[bone]);
+							expandBoundingBox(render.transformVerts[v], allMins, allMaxs);
 						}
 					}
 				}
 			}
+
+			vector<BoneGroup> groups;
+			for (int i = 0; i < MAXSTUDIOBONES; i++) {
+				if (boneMins[i].x > boneMaxs[i].x)
+					continue; // no verts on this bone
+				BoneGroup g;
+				g.bone = i;
+				g.dist = ((boneMins[i] + boneMaxs[i]) * 0.5f).length();
+				g.radius = (boneMaxs[i] - boneMins[i]).length() * 0.5f;
+				groups.push_back(g);
+			}
+			sort(groups.begin(), groups.end(), [](const BoneGroup& a, const BoneGroup& b) {
+				return a.dist < b.dist;
+			});
+
+			float keptRadius = 0; // radius around the origin that contains all kept groups
+			for (int i = 0; i < groups.size(); i++) {
+				BoneGroup& g = groups[i];
+				float gap = max(0.0f, (g.dist - g.radius) - keptRadius);
+				float scale = max(max(g.radius, keptRadius) * 2.0f, MIN_SIZE);
+
+				if (gap > scale * MAX_GAP_RATIO)
+					break; // this and all farther groups were moved far away to hide them
+
+				keptRadius = max(keptRadius, g.dist + g.radius);
+				expandBoundingBox(boneMins[g.bone], mins, maxs);
+				expandBoundingBox(boneMaxs[g.bone], mins, maxs);
+			}
+		}
+
+		if (mins.x > maxs.x) {
+			// everything was filtered out (whole model is far from the origin?)
+			mins = allMins;
+			maxs = allMaxs;
 		}
 
 		cachedBounds[sequence].mins = mins;
