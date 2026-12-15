@@ -250,11 +250,11 @@ int view_model(string inputFile) {
 	return 0;
 }
 
-int image_model(string inputFile, string outputFile, int width, int height) {
+int image_model(string inputFile, string outputFile, int width, int height, bool mask) {
 	bool legacy = true;
 	bool headless = true;
 	Renderer renderer = Renderer(inputFile, width, height, legacy, headless);
-	renderer.create_image(outputFile);
+	renderer.create_image(outputFile, mask);
 	return 0;
 }
 
@@ -273,6 +273,7 @@ int main(int argc, char* argv[])
 	int cropHeight = 0;
 	bool force = false;
 	bool noanim = false;
+	bool mask = false;
 	int maxpixels = 512*512;
 
 	bool expectPaletteFile = false;
@@ -309,7 +310,10 @@ int main(int argc, char* argv[])
 			}
 
 			if (command == "image") {
-				if (i == 4) {
+				if (arg == "-mask") {
+					mask = true;
+				}
+				else if (i == 4) {
 					outputFile = arg;
 				}
 			}
@@ -366,7 +370,8 @@ int main(int argc, char* argv[])
 			"  type      : Identify player model type. The return code is unique per mod.\n"
 			"  view      : View the model in 3D.\n"
 			"  image     : Saves a PNG image of the model. Takes <width>x<height> and <output.png> as parameters.\n"
-			"              A colorable model also gets <output>_mask.png: where the top (red) and bottom (green) colors apply.\n"
+			"              Add -mask to also save <output>_mask.png for a colorable model: where the top (red)\n"
+			"              and bottom (green) colors apply.\n"
 			"  layout    : Show data layout for the MDL file.\n"
 			"  downscale : Downscale all textures to the given max pixel count.\n"
 			"  optimize  : deduplicate data.\n\n"
@@ -376,6 +381,7 @@ int main(int argc, char* argv[])
 			"  modelguy crop face.bmp 100x80 hgrunt.mdl\n"
 			"  modelguy rename hev_arm.bmp Remap1_000_255_255.bmp v_shotgun.mdl\n"
 			"  modelguy image player.mdl 800x400 player.png\n"
+			"  modelguy image player.mdl 500x800 player_large.png -mask\n"
 			"  modelguy porthl player.mdl player_v1sc.mdl\n"
 			"  modelguy porthl bucket.mdl bucket.mdl -noanim\n"
 			;
@@ -528,7 +534,7 @@ int main(int argc, char* argv[])
 		if (outputFile.size() == 0 || outputFile == inputFile) {
 			outputFile = replaceString(inputFile, ".mdl", ".png");
 		}
-		return image_model(inputFile, outputFile, cropWidth, cropHeight);
+		return image_model(inputFile, outputFile, cropWidth, cropHeight, mask);
 	}
 	else {
 		cout << "unrecognized command: " << command << endl;
