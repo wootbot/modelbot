@@ -92,6 +92,10 @@ public:
 
 	void upload(); // called by main thread to upload data to gpu
 
+	// replaces the textures with masks of where topcolor (red) and bottomcolor (green) apply.
+	// Returns false if no texture is colorable.
+	bool useRemapMasks();
+
 	// get a AABB containing all possible vertices in the given animation with given angles
 	void getModelBoundingBox(vec3 angles, int sequence, vec3& mins, vec3& maxs);
 

@@ -366,6 +366,7 @@ int main(int argc, char* argv[])
 			"  type      : Identify player model type. The return code is unique per mod.\n"
 			"  view      : View the model in 3D.\n"
 			"  image     : Saves a PNG image of the model. Takes <width>x<height> and <output.png> as parameters.\n"
+			"              A colorable model also gets <output>_mask.png: where the top (red) and bottom (green) colors apply.\n"
 			"  layout    : Show data layout for the MDL file.\n"
 			"  downscale : Downscale all textures to the given max pixel count.\n"
 			"  optimize  : deduplicate data.\n\n"

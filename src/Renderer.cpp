@@ -392,8 +392,8 @@ void Renderer::render() {
 	float dt = TimeDifference(lastFrame, now);
 	lastFrame = now;
 
-	if (dt > 0.5f) {
-		dt = 0;
+	if (dt > 0.5f || headless) {
+		dt = 0; // images render the same frame each time
 	}
 
 	modelAngles.y = normalizeRangef(modelAngles.y + dt*50, 0, 360);
@@ -439,6 +439,30 @@ void Renderer::render_loop() {
 #endif
 }
 
+static void save_render(string outPath, int width, int height, bool mask, uint8_t* mesaBuffer) {
+	vector<uint8_t> pixels(width * height * 4);
+#if defined(WIN32) || defined(__EMSCRIPTEN__)
+	glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, &pixels[0]);
+#else
+	memcpy(&pixels[0], mesaBuffer, pixels.size());
+#endif
+
+	if (mask) {
+		// lighting darkens the mask colors, so keep only which one each pixel has
+		for (int i = 0; i < width * height; i++) {
+			uint8_t* p = &pixels[i * 4];
+			bool top = p[3] && p[0] > p[1];
+			bool bottom = p[3] && p[1] > p[0];
+			p[0] = top ? 255 : 0;
+			p[1] = bottom ? 255 : 0;
+			p[2] = 0;
+			p[3] = (top || bottom) ? 255 : 0;
+		}
+	}
+
+	lodepng_encode32_file(outPath.c_str(), &pixels[0], width, height);
+}
+
 void Renderer::create_image(string outPath) {
 	if (!valid) {
 		printf("Aborting render. Context creation failed.\n");
@@ -447,13 +471,22 @@ void Renderer::create_image(string outPath) {
 	setup_render();
 	render();
 	glFlush();
-
 #if defined(WIN32) || defined(__EMSCRIPTEN__)
-	uint8_t* pixels = new uint8_t[windowWidth * windowHeight * 4];
-	glReadPixels(0, 0, windowWidth, windowHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-	lodepng_encode32_file(outPath.c_str(), pixels, windowWidth, windowHeight);
-	delete[] pixels;
+	uint8_t* mesaBuffer = NULL;
 #else
-	lodepng_encode32_file(outPath.c_str(), mesa3d_buffer, windowWidth, windowHeight);
+	uint8_t* mesaBuffer = mesa3d_buffer;
 #endif
+	save_render(outPath, windowWidth, windowHeight, false, mesaBuffer);
+
+	if (mdlRenderer && mdlRenderer->useRemapMasks()) {
+		size_t ext = outPath.find_last_of('.');
+		size_t slash = outPath.find_last_of("/\\");
+		bool hasExt = ext != string::npos && (slash == string::npos || ext > slash);
+		string maskPath = hasExt ? outPath.substr(0, ext) + "_mask" + outPath.substr(ext) : outPath + "_mask.png";
+
+		mdlRenderer->lastDrawCall = 0; // same animation frame
+		render();
+		glFlush();
+		save_render(maskPath, windowWidth, windowHeight, true, mesaBuffer);
+	}
 }

@@ -492,6 +492,78 @@ bool MdlRenderer::loadTextureData() {
 	return true;
 }
 
+// the palette ranges the game recolors, from xash3d-fwgs (ref/gl/gl_studio.c, engine/client/cl_remap.c)
+static bool getRemapRanges(const char* texName, int& topMin, int& topMax, int& bottomMax) {
+	string name = toLowerCase(texName);
+
+	if (name.find("dm_base") == 0) {
+		topMin = 160;
+		topMax = 191;
+		bottomMax = 223;
+		return true;
+	}
+
+	if (name.find("remap") == 0) {
+		// remapN_AAA_BBB_CCC: topcolor is AAA-BBB, bottomcolor is (BBB+1)-CCC
+		int vals[3] = { 0, 0, 0 };
+		for (int i = 0; i < 3; i++) {
+			int pos = 7 + i * 4;
+			vals[i] = pos < (int)name.size() ? std::min(255, std::max(0, atoi(name.substr(pos, 3).c_str()))) : 0;
+		}
+		topMin = vals[0];
+		topMax = vals[1];
+		bottomMax = vals[2];
+		return true;
+	}
+
+	return false;
+}
+
+bool MdlRenderer::useRemapMasks() {
+	bool anyRemap = false;
+
+	for (int i = 0; i < numTextures; i++) {
+		if (!glTextures[i]) {
+			continue;
+		}
+
+		texdata.seek(texheader->textureindex + i * sizeof(mstudiotexture_t));
+		mstudiotexture_t* tex = (mstudiotexture_t*)texdata.get();
+		texdata.seek(tex->index);
+		uint8_t* srcData = (uint8_t*)texdata.get();
+		int imageDataSz = tex->width * tex->height;
+
+		int topMin = 0, topMax = -1, bottomMax = -1;
+		bool remap = getRemapRanges(tex->name, topMin, topMax, bottomMax);
+		anyRemap |= remap;
+
+		COLOR4* imageData = new COLOR4[imageDataSz];
+
+		for (int k = 0; k < imageDataSz; k++) {
+			int idx = srcData[k];
+
+			if ((tex->flags & STUDIO_NF_MASKED) && idx == 255) {
+				imageData[k] = COLOR4(0, 0, 0, 0);
+			}
+			else if (remap && idx >= topMin && idx <= topMax) {
+				imageData[k] = COLOR4(255, 0, 0, 255);
+			}
+			else if (remap && idx > topMax && idx <= bottomMax) {
+				imageData[k] = COLOR4(0, 255, 0, 255);
+			}
+			else {
+				imageData[k] = COLOR4(0, 0, 0, 255);
+			}
+		}
+
+		delete glTextures[i];
+		glTextures[i] = new Texture(tex->width, tex->height, imageData);
+		glTextures[i]->upload(GL_RGBA);
+	}
+
+	return anyRemap;
+}
+
 bool MdlRenderer::loadSequenceData() {
 	if (!hasExternalSequences()) {
 		return true;

@@ -24,6 +24,7 @@ public:
 
 	void render_loop();
 
+	// a colorable model also gets <outPath>_mask.png, where the top and bottom colors apply
 	void create_image(string outPath);
 
 	void setup_render();
