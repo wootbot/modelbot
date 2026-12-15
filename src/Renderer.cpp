@@ -463,7 +463,7 @@ static void save_render(string outPath, int width, int height, bool mask, uint8_
 	lodepng_encode32_file(outPath.c_str(), &pixels[0], width, height);
 }
 
-void Renderer::create_image(string outPath, bool mask) {
+void Renderer::create_image(string outPath, string maskPath) {
 	if (!valid) {
 		printf("Aborting render. Context creation failed.\n");
 		return;
@@ -478,12 +478,7 @@ void Renderer::create_image(string outPath, bool mask) {
 #endif
 	save_render(outPath, windowWidth, windowHeight, false, mesaBuffer);
 
-	if (mask && mdlRenderer && mdlRenderer->useRemapMasks()) {
-		size_t ext = outPath.find_last_of('.');
-		size_t slash = outPath.find_last_of("/\\");
-		bool hasExt = ext != string::npos && (slash == string::npos || ext > slash);
-		string maskPath = hasExt ? outPath.substr(0, ext) + "_mask" + outPath.substr(ext) : outPath + "_mask.png";
-
+	if (maskPath.size() && mdlRenderer && mdlRenderer->useRemapMasks()) {
 		mdlRenderer->lastDrawCall = 0; // same animation frame
 		render();
 		glFlush();

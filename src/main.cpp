@@ -254,7 +254,19 @@ int image_model(string inputFile, string outputFile, int width, int height, bool
 	bool legacy = true;
 	bool headless = true;
 	Renderer renderer = Renderer(inputFile, width, height, legacy, headless);
-	renderer.create_image(outputFile, mask);
+	string maskFile;
+	if (mask) {
+		// <model>_mask.png, in the image's folder
+		size_t outSlash = outputFile.find_last_of("/\\");
+		string outDir = outSlash == string::npos ? "" : outputFile.substr(0, outSlash + 1);
+		size_t inSlash = inputFile.find_last_of("/\\");
+		string modelName = inSlash == string::npos ? inputFile : inputFile.substr(inSlash + 1);
+		size_t ext = modelName.find_last_of('.');
+		if (ext != string::npos)
+			modelName = modelName.substr(0, ext);
+		maskFile = outDir + modelName + "_mask.png";
+	}
+	renderer.create_image(outputFile, maskFile);
 	return 0;
 }
 
@@ -370,7 +382,7 @@ int main(int argc, char* argv[])
 			"  type      : Identify player model type. The return code is unique per mod.\n"
 			"  view      : View the model in 3D.\n"
 			"  image     : Saves a PNG image of the model. Takes <width>x<height> and <output.png> as parameters.\n"
-			"              Add -mask to also save <output>_mask.png for a colorable model: where the top (red)\n"
+			"              Add -mask to also save <model>_mask.png next to it for a colorable model: where the top (red)\n"
 			"              and bottom (green) colors apply.\n"
 			"  layout    : Show data layout for the MDL file.\n"
 			"  downscale : Downscale all textures to the given max pixel count.\n"
